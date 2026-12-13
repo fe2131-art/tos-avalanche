@@ -1,0 +1,115 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Avalanche Metrics Load Tester
+    # v0.7.0 is a TEST tool, not a
+    # monitor of this NAS: it invents
+    # synthetic Prometheus/OpenMetrics
+    # series so you can load-test a
+    # Prometheus or OpenTelemetry
+    # Collector scrape setup of your
+    # own. It reads no NAS, disk or
+    # service data and the numbers it
+    # serves are fake. It is not the
+    # Avalanche blockchain. Packaged
+    # unmodified from the official
+    # prometheus-community Docker Hub
+    # image
+    # prometheuscommunity/avalanche:v0.7.0,
+    # version-pinned for amd64 and
+    # arm64 (verified from the Docker
+    # Hub API), not latest. One
+    # container, no database, and it
+    # stores no data, so no volume is
+    # mounted. Licence: Apache-2.0
+    # (upstream LICENSE bundled
+    # verbatim as
+    # upstream-LICENSE.txt). Avalanche
+    # and Prometheus are names of
+    # their respective owners and are
+    # not used to endorse this
+    # package.
+    image: prometheuscommunity/avalanche:v0.7.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # Metrics: http://<NAS>:19002/metrics
+    # and health at /health (9101
+    # inside the container, matching
+    # the image EXPOSE; only this one
+    # port is published). There is no
+    # web UI and no login: anyone who
+    # can reach the port can read the
+    # synthetic metrics and scrape
+    # repeatedly to make it generate
+    # responses. The connection is
+    # unencrypted plain HTTP. Use it
+    # only on a trusted LAN, reach it
+    # from outside through a VPN, and
+    # never expose it to the internet.
+    ports:
+      - "19002:9101"
+    # Safe small defaults, set on
+    # purpose far below upstream: the
+    # upstream defaults (500 gauge
+    # metrics with 100 series each,
+    # about 50000 series) are meant to
+    # stress a metrics backend and
+    # would load this NAS and your
+    # Prometheus. This package serves
+    # 10 gauge, 10 counter, 1 classic
+    # histogram (5 buckets) and 1
+    # summary metric with 10 series
+    # each, about 320 series in all;
+    # values change every 30 seconds
+    # and series churn every 300
+    # seconds. No --remote-url is
+    # given, so Remote Write is off
+    # and the app sends nothing out:
+    # no telemetry, no analytics, no
+    # update check and no third-party
+    # API calls. The only traffic is
+    # answers to scrapes of /metrics
+    # and /health from your own
+    # network. No credential is
+    # packaged or generated because
+    # there is no login (above).
+    # Runs as the image's nobody user
+    # (uid/gid 65534), never root; it
+    # needs no writable folder, no
+    # privilege and no device.
+    user: "65534:65534"
+    command:
+      - "--port=9101"
+      - "--gauge-metric-count=10"
+      - "--counter-metric-count=10"
+      - "--histogram-metric-count=1"
+      - "--histogram-metric-bucket-count=5"
+      - "--native-histogram-metric-count=0"
+      - "--summary-metric-count=1"
+      - "--summary-metric-objective-count=2"
+      - "--label-count=5"
+      - "--series-count=10"
+      - "--value-interval=30"
+      - "--series-interval=300"
+      - "--metric-interval=0"
+    healthcheck:
+      # HTTP probe of the upstream
+      # /health endpoint with the
+      # image's busybox wget (the
+      # prometheus busybox base, as in
+      # the SNMP exporter package;
+      # proxy variables are unset
+      # first because busybox wget
+      # ignores NO_PROXY): exits 0
+      # only when the server answers.
+      test: ["CMD", "/bin/sh", "-c", "unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; exec /bin/wget -q -O /dev/null http://127.0.0.1:9101/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+x-app-meta:
+  web:
+    port: 19002
+    protocol: http
